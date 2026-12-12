@@ -2,7 +2,7 @@
 // 花材ラベル作成アプリ（株式会社花の店サトウ）
 // 保存はすべてこの端末のブラウザの中（localStorage）。外へ送る通信はしない。
 
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.2.0";
 const STORE_KEY = "hanasa-label-v1";
 
 // ── ラベルの大きさ（62mm幅・長尺ロール / 300dpi） ──
@@ -217,24 +217,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
-const DEFAULT_QUICK = ["バラ", "スプレーバラ", "カーネーション", "ガーベラ", "カスミソウ", "トルコキキョウ", "アルストロメリア", "スプレーマム", "スターチス", "ユリ", "ユーカリ", "レザーファン", "ドラセナ", "ルスカス", "ゴッドセフィアナ", "ヒペリカム"];
-
-function quickList() {
-  const names = new Set(S.master.map((f) => f.name));
-  const pinned = S.master.filter((f) => f.pinned).map((f) => f.name);
-  const used = Object.entries(S.usage).filter(([n]) => names.has(n)).sort((a, b) => b[1] - a[1]).map(([n]) => n);
-  const list = [...new Set([...pinned, ...used, ...DEFAULT_QUICK.filter((n) => names.has(n))])];
-  return list.slice(0, Math.max(16, pinned.length));
-}
-
 function render() {
-  // よく使う花材
-  const q = $("quick");
-  q.replaceChildren(...quickList().map((n) => {
-    const on = items.some((x) => x.text === n);
-    return el("button", { className: "chip" + (on ? " used" : ""), textContent: n, onclick: () => toggleFlower(n) });
-  }));
-
   // 今回の花材
   const ol = $("items");
   ol.replaceChildren(...items.map((it, i) => el("li", { className: it.known ? "" : "unknown" },
@@ -591,7 +574,6 @@ $("pickRegister").onclick = () => {
   pickMode = "fix";
   choose(v);
 };
-$("btnAllFlowers").onclick = () => openPick("add", -1);
 
 // ────────────────────────────────
 // 設定
@@ -666,7 +648,6 @@ function renderMaster() {
   $("masterList").replaceChildren(...list.map((f) => el("button", { className: "master-row", onclick: () => openFlower(f) },
     el("b", { textContent: f.name }),
     el("small", { textContent: f.aliases.join("、") }),
-    f.pinned ? el("span", { className: "pin", textContent: "よく使う" }) : "",
   )));
 }
 $("masterSearch").oninput = renderMaster;
@@ -677,7 +658,6 @@ function openFlower(f) {
   $("flowerTitle").textContent = f ? "花材を直す" : "花材を追加";
   $("flowerName").value = f ? f.name : "";
   $("flowerAliases").value = f ? f.aliases.join("、") : "";
-  $("flowerPinned").checked = f ? f.pinned : false;
   $("flowerDelete").hidden = !f;
   $("dlgFlower").showModal();
 }
@@ -688,7 +668,7 @@ $("flowerSave").onclick = () => {
   const dup = S.master.find((m) => m.name === name && m !== editing);
   if (dup) { toast("同じ名前の花材があります。"); return; }
   const aliases = $("flowerAliases").value.split(/[、,，\n]/).map((s) => s.trim()).filter(Boolean);
-  const pinned = $("flowerPinned").checked;
+  const pinned = editing ? editing.pinned : false;
   if (editing) {
     if (editing.name !== name && S.usage[editing.name]) { S.usage[name] = S.usage[editing.name]; delete S.usage[editing.name]; }
     Object.assign(editing, { name, aliases, pinned });
