@@ -2,7 +2,7 @@
 // 花材ラベル作成アプリ（株式会社花の店サトウ）
 // 保存はすべてこの端末のブラウザの中（localStorage）。外へ送る通信はしない。
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 const STORE_KEY = "hanasa-label-v1";
 
 // ── ラベルの大きさ（62mm幅・長尺ロール / 300dpi） ──
@@ -11,7 +11,37 @@ const MM = DPI / 25.4;              // 1mm あたりの点の数
 const LABEL_W_MM = 62;
 const LABEL_W = Math.round(LABEL_W_MM * MM); // 732
 const SIDE = Math.round(5 * MM);    // 左右の余白（印刷できない端より内側）
-const SERIF = '"Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", serif';
+// 印刷のフォント（iPad に入っている物 ＋ Google Fonts）
+const FONTS = [
+  { id: "hira-mincho", label: "ヒラギノ明朝", note: "iPad標準・上品", css: '"Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", serif' },
+  { id: "hira-kaku", label: "ヒラギノ角ゴ", note: "iPad標準・すっきり", css: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif' },
+  { id: "hira-maru", label: "ヒラギノ丸ゴ", note: "iPad標準・やわらか", css: '"Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif' },
+  { id: "shippori", label: "しっぽり明朝", note: "上品・少し太め", css: '"Shippori Mincho", serif', google: "Shippori+Mincho:wght@400;600" },
+  { id: "zen-old", label: "Zen オールド明朝", note: "古風・落ち着き", css: '"Zen Old Mincho", serif', google: "Zen+Old+Mincho:wght@400;600" },
+  { id: "klee", label: "クレー", note: "手書き風・あたたか", css: '"Klee One", serif', google: "Klee+One:wght@400;600" },
+  { id: "zen-maru", label: "Zen 丸ゴシック", note: "やわらか・読みやすい", css: '"Zen Maru Gothic", sans-serif', google: "Zen+Maru+Gothic:wght@400;700" },
+];
+function fontDef(id) { return FONTS.find((f) => f.id === (id || S.font)) || FONTS[0]; }
+function FACE() { return fontDef().css; }
+// Google Fonts は、選んだときだけ読み込む（ネット接続が必要）
+function useFont(id) {
+  const f = fontDef(id);
+  if (!f.google || document.getElementById("gf-" + f.id)) return;
+  document.head.append(Object.assign(document.createElement("link"), {
+    id: "gf-" + f.id, rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=${f.google}&display=swap`,
+  }));
+}
+// 文字が読み込まれるのを待つ（読み込む前に描くと、別の字で出てしまうため）
+async function fontReady(text) {
+  const f = fontDef();
+  if (!f.google || !document.fonts) return;
+  useFont(f.id);
+  try {
+    await new Promise((r) => setTimeout(r, 0));
+    await Promise.all([document.fonts.load(`400 40px ${f.css}`, text), document.fonts.load(`600 40px ${f.css}`, text)]);
+  } catch (e) { /* 読めなければ iPad の字で出る */ }
+}
+function labelText() { return (S.title || "") + items.map((x) => "・" + x.text).join("") + (S.staffPrefix || "") + (S.selectedStaff || "") + "（花材）"; }
 
 // ────────────────────────────────
 // 保存データ
@@ -26,6 +56,7 @@ function defaultSettings() {
     title: "使用花材のご案内",
     staffPrefix: "担当：",
     autoNext: false,
+    font: "hira-mincho",
     master: DEFAULT_FLOWERS.map(([name, ...aliases]) => ({ name, aliases, pinned: false })),
     usage: {},           // 花材名 → 使った回数
   };
@@ -225,6 +256,7 @@ function render() {
   $("staffEmpty").hidden = S.staff.length > 0;
 
   drawLabel($("label"));
+  if (fontDef().google) fontReady(labelText()).then(() => drawLabel($("label")));
   const notes = [];
   if (!items.length) notes.push("花材を入れてください。");
   if (items.some((x) => !x.known)) notes.push("赤い花材（マスターに無い言葉）があります。");
@@ -284,7 +316,7 @@ function layoutLabel(ctx) {
   const colW = inner / cols;
 
   // 一番長い名前が入らないときは、さらに小さく
-  ctx.font = `${size}px ${SERIF}`;
+  ctx.font = `${size}px ${FACE()}`;
   const widest = Math.max(0, ...items.map((it) => ctx.measureText("・" + it.text).width));
   if (widest > colW - 10) size = Math.max(22, Math.floor(size * (colW - 10) / widest));
 
@@ -318,14 +350,14 @@ function drawLabel(canvas) {
   ctx.textBaseline = "alphabetic";
 
   // タイトル
-  ctx.font = `600 40px ${SERIF}`;
+  ctx.font = `600 40px ${FACE()}`;
   const tw = drawSpaced(ctx, S.title || "", LABEL_W / 2, L.titleY, 6);
   // 細い線
   const rw = Math.min(L.inner, tw + 40);
   ctx.fillRect(Math.round((LABEL_W - rw) / 2), L.ruleY, Math.round(rw), 2);
 
   // 花材
-  ctx.font = `${L.size}px ${SERIF}`;
+  ctx.font = `${L.size}px ${FACE()}`;
   ctx.textAlign = "left";
   const list = items.length ? items : [{ text: "（花材）" }];
   if (!items.length) ctx.fillStyle = "#bbb";
@@ -347,9 +379,9 @@ function drawLabel(canvas) {
   }
   // 担当者（ロゴの下）
   if (S.selectedStaff) {
-    ctx.font = `30px ${SERIF}`;
-    ctx.textAlign = "center";
-    ctx.fillText((S.staffPrefix || "") + S.selectedStaff, LABEL_W / 2, L.staffY);
+    ctx.font = `30px ${FACE()}`;
+    ctx.textAlign = "right";   // 担当者は右寄せ
+    ctx.fillText((S.staffPrefix || "") + S.selectedStaff, LABEL_W - SIDE, L.staffY);
   }
   return L;
 }
@@ -365,8 +397,9 @@ function confirmReady() {
 }
 
 
-$("btnPrint").onclick = () => {
+$("btnPrint").onclick = async () => {
   if (!confirmReady()) return;
+  await fontReady(labelText());
   const c = document.createElement("canvas");
   const L = drawLabel(c);
   const hmm = (L.height / MM).toFixed(1);
@@ -379,6 +412,7 @@ window.addEventListener("afterprint", () => { if (S.autoNext) nextBouquet(); });
 
 $("btnSave").onclick = async () => {
   if (!confirmReady()) return;
+  await fontReady(labelText());
   const c = document.createElement("canvas");
   drawLabel(c);
   const blob = await new Promise((r) => c.toBlob(r, "image/png"));
@@ -588,6 +622,7 @@ function renderSettings() {
   // マスター
   renderMaster();
   // その他
+  renderFonts();
   $("titleInput").value = S.title;
   $("staffPrefixInput").value = S.staffPrefix;
   $("autoNext").checked = S.autoNext;
@@ -670,6 +705,15 @@ $("flowerDelete").onclick = () => {
   $("dlgFlower").close();
 };
 
+function renderFonts() {
+  FONTS.forEach((f) => useFont(f.id));   // 見本を出すため、設定画面では全部読み込む
+  $("fontList").replaceChildren(...FONTS.map((f) => el("button", {
+    type: "button", className: "font-opt" + (S.font === f.id ? " on" : ""),
+    onclick: () => { S.font = f.id; save(); renderFonts(); render(); },
+  }, el("span", { className: "font-sample", textContent: "使用花材のご案内　バラ・カスミソウ", style: `font-family:${f.css}` }),
+     el("small", { textContent: `${f.label}（${f.note}）` }))));
+}
+
 $("titleInput").onchange = (e) => { S.title = e.target.value; save(); };
 $("staffPrefixInput").onchange = (e) => { S.staffPrefix = e.target.value; save(); };
 $("autoNext").onchange = (e) => { S.autoNext = e.target.checked; save(); };
@@ -719,6 +763,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 }
 
 buildIndex();
+useFont(S.font);
 loadLogo();
 render();
 
