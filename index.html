@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>花材ラベル</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="花材ラベル">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f3ee">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="bar">
+  <h1>花材ラベル</h1>
+  <button id="btnSettings" class="ghost">設定</button>
+</header>
+
+<main id="main" class="layout">
+  <section class="col input">
+    <div class="card">
+      <button id="btnMic" class="mic"><span class="mic-dot"></span><span id="micLabel">花材を話す</span></button>
+      <p id="micStatus" class="hint">押して、使った花材を続けて話してください。例：「バラ、カスミソウ、ユーカリ」</p>
+      <form id="typeForm" class="type-row">
+        <input id="typeInput" type="text" placeholder="ここに入力（キーボードのマイクも使えます）" autocomplete="off" enterkeyhint="done">
+        <button type="submit" class="sub">追加</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>よく使う花材</h2><button id="btnAllFlowers" class="link">ほかの花材</button></div>
+      <div id="quick" class="chips"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>今回の花材 <span id="count" class="count"></span></h2>
+        <div class="row-gap">
+          <button id="btnUndo" class="sub">元に戻す</button>
+          <button id="btnClear" class="sub">全部消す</button>
+        </div>
+      </div>
+      <ol id="items" class="items"></ol>
+      <p id="itemsEmpty" class="hint">まだありません。</p>
+    </div>
+
+    <div class="card">
+      <h2>担当者</h2>
+      <div id="staff" class="chips"></div>
+      <p id="staffEmpty" class="hint">「設定」から担当者を登録してください。</p>
+    </div>
+  </section>
+
+  <section class="col preview">
+    <div class="card sticky">
+      <h2>印刷のイメージ</h2>
+      <div class="paper"><canvas id="label"></canvas></div>
+      <p id="previewNote" class="hint"></p>
+      <div class="actions">
+        <button id="btnPrint" class="primary">印刷</button>
+        <button id="btnSave" class="sub">画像を保存</button>
+      </div>
+      <button id="btnNext" class="next">次の花束へ</button>
+    </div>
+  </section>
+</main>
+
+<!-- 花材を選ぶ・直す画面 -->
+<dialog id="dlgPick">
+  <form method="dialog" class="dlg">
+    <h2 id="pickTitle">花材を選ぶ</h2>
+    <p id="pickNote" class="hint"></p>
+    <input id="pickInput" type="text" placeholder="名前で探す" autocomplete="off">
+    <div id="pickList" class="pick-list"></div>
+    <div class="dlg-foot">
+      <button value="cancel" class="sub">閉じる</button>
+      <button id="pickUseAsIs" type="button" class="sub">入力のまま使う</button>
+      <button id="pickRegister" type="button" class="sub">新しい花材として登録</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 設定 -->
+<div id="settings" class="settings" hidden>
+  <header class="bar">
+    <h1>設定</h1>
+    <button id="btnCloseSettings" class="primary small">閉じる</button>
+  </header>
+  <nav class="tabs">
+    <button data-tab="tStaff" class="on">担当者</button>
+    <button data-tab="tLogo">ロゴ</button>
+    <button data-tab="tMaster">花材マスター</button>
+    <button data-tab="tOther">その他</button>
+  </nav>
+
+  <section id="tStaff" class="tab card">
+    <h2>担当者</h2>
+    <p class="hint">ここで入れた名前は、この iPad の中だけに保存されます。</p>
+    <ul id="staffList" class="edit-list"></ul>
+    <form id="staffForm" class="type-row">
+      <input id="staffInput" type="text" placeholder="名前（例：佐藤）" autocomplete="off">
+      <button type="submit" class="sub">追加</button>
+    </form>
+  </section>
+
+  <section id="tLogo" class="tab card" hidden>
+    <h2>会社ロゴ</h2>
+    <p class="hint">PNG か JPEG。白黒くっきりした画像がきれいに出ます。QR は印刷で 15mm 角以上になる大きさにしてください。</p>
+    <div class="logo-box"><img id="logoImg" alt=""><span id="logoNone" class="hint">まだ登録されていません。</span></div>
+    <div class="row-gap">
+      <label class="sub file">画像を選ぶ<input id="logoFile" type="file" accept="image/png,image/jpeg"></label>
+      <button id="btnLogoDel" class="sub">ロゴを外す</button>
+    </div>
+    <label class="check"><input id="logoMono" type="checkbox" checked> 白黒にして印刷する（おすすめ）</label>
+  </section>
+
+  <section id="tMaster" class="tab card" hidden>
+    <div class="card-head"><h2>花材マスター <span id="masterCount" class="count"></span></h2><button id="btnMasterAdd" class="sub">花材を追加</button></div>
+    <p class="hint">「別名」に、読み方や、音声でまちがって出る言葉を「、」で区切って入れます。カタカナとひらがなの違いは気にしなくて大丈夫です。</p>
+    <input id="masterSearch" type="text" placeholder="探す" autocomplete="off">
+    <div id="masterList" class="master-list"></div>
+  </section>
+
+  <section id="tOther" class="tab card" hidden>
+    <h2>ラベルの文字</h2>
+    <label class="field">タイトル<input id="titleInput" type="text"></label>
+    <label class="field">担当者の前の文字<input id="staffPrefixInput" type="text"></label>
+
+    <h2>印刷のしかた</h2>
+    <label class="check"><input id="autoNext" type="checkbox"> 印刷したら自動で「次の花束へ」</label>
+
+    <h2>予備の保存</h2>
+    <p class="hint">設定をファイルにして保存しておくと、iPad を替えたときや消えたときに戻せます。月に1回ほどおすすめします。</p>
+    <div class="row-gap">
+      <button id="btnExport" class="sub">書き出し</button>
+      <label class="sub file">読み込み<input id="importFile" type="file" accept="application/json,.json"></label>
+    </div>
+
+    <h2>初期化</h2>
+    <div class="row-gap">
+      <button id="btnResetMaster" class="sub danger">花材マスターを最初の状態に戻す</button>
+    </div>
+    <p class="hint small" id="version"></p>
+  </section>
+</div>
+
+<!-- 花材マスター編集 -->
+<dialog id="dlgFlower">
+  <form method="dialog" class="dlg">
+    <h2 id="flowerTitle">花材</h2>
+    <label class="field">ラベルに出す名前<input id="flowerName" type="text" required></label>
+    <label class="field">別名・読み方・誤変換（「、」で区切る）<textarea id="flowerAliases" rows="3"></textarea></label>
+    <label class="check"><input id="flowerPinned" type="checkbox"> 「よく使う花材」にいつも出す</label>
+    <div class="dlg-foot">
+      <button id="flowerDelete" type="button" class="sub danger">この花材を消す</button>
+      <button value="cancel" class="sub">やめる</button>
+      <button id="flowerSave" type="button" class="primary small">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<!-- 印刷用（画面には出ない） -->
+<div id="printArea"><img id="printImg" alt=""></div>
+<style id="pageStyle"></style>
+
+<script src="flowers.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
