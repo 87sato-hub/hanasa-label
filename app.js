@@ -2,7 +2,12 @@
 // 花材ラベル作成アプリ（株式会社花の店サトウ）
 // 保存はすべてこの端末のブラウザの中（localStorage）。外へ送る通信はしない。
 
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.2.1";
+// うまく動かないときに、原因を画面に出す
+window.addEventListener("error", (e) => {
+  const t = document.getElementById("toast");
+  if (t) { t.textContent = "エラーが出ました。画面を下に引いて再読み込みしてください。（" + (e.message || "") + "）"; t.hidden = false; }
+});
 const STORE_KEY = "hanasa-label-v1";
 
 // ── ラベルの大きさ（62mm幅・長尺ロール / 300dpi） ──
@@ -191,12 +196,12 @@ function addItems(list) {
   return fresh.length;
 }
 
-function addFromText(text) {
+function addFromText(text, quiet) {
   const parsed = parseFlowers(text);
   if (!parsed.length) { toast("花材が見つかりませんでした。"); return; }
   const n = addItems(parsed);
   const unk = parsed.filter((p) => !p.known).length;
-  if (n === 0) toast("もう入っています。");
+  if (n === 0) { if (!quiet) toast("もう入っています。"); }
   else if (unk) toast(`${n}つ追加しました。赤い花材は、タップして直してください。`);
 }
 
@@ -453,12 +458,22 @@ $("btnClear").onclick = () => { snapshot(); items = []; render(); };
 // 音声入力
 // ────────────────────────────────
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false, pending = "";
+// 話している間は文字だけ見せて、終わったときにまとめて花材にする
+// （iPad では途中の結果がくり返し届くことがあるため）
+let rec = null, listening = false, heard = "", stopTimer = null;
 function setMic(on, msg) {
   listening = on;
   $("btnMic").classList.toggle("on", on);
-  $("micLabel").textContent = on ? "聞いています（押すと止める）" : "花材を話す";
+  $("micLabel").textContent = on ? "聞いています（タップで終了）" : "花材を話す";
   if (msg) $("micStatus").textContent = msg;
+}
+function finishVoice(msg) {
+  clearTimeout(stopTimer);
+  if (!listening && !heard) return;
+  const text = heard; heard = "";
+  setMic(false, msg || "終わりました。続けるときは、もう一度押してください。");
+  if (rec) { const r = rec; rec = null; r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch (e) { /* もう止まっている */ } }
+  if (text.trim()) addFromText(text, true);
 }
 if (!SR) {
   $("btnMic").disabled = true;
@@ -466,34 +481,35 @@ if (!SR) {
 }
 $("btnMic").onclick = () => {
   if (!SR) return;
-  if (listening) { rec && rec.stop(); return; }
+  if (listening) {
+    // タップで終了：最後の言葉を受け取るため少しだけ待ち、来なくても1秒で必ず止める
+    try { rec && rec.stop(); } catch (e) { /* 無視 */ }
+    $("micLabel").textContent = "終了しています…";
+    stopTimer = setTimeout(() => finishVoice(), 1000);
+    return;
+  }
+  heard = "";
   rec = new SR();
   rec.lang = "ja-JP";
   rec.interimResults = true;
   rec.continuous = true;
-  pending = "";
   rec.onresult = (e) => {
-    let interim = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) { addFromText(r[0].transcript); pending = ""; }
-      else interim += r[0].transcript;
-    }
-    if (interim) { pending = interim; $("micStatus").textContent = "「" + interim + "」"; }
+    let all = "";
+    for (let i = 0; i < e.results.length; i++) all += e.results[i][0].transcript + " ";
+    heard = all;
+    $("micStatus").textContent = "「" + all.trim() + "」";
   };
   rec.onerror = (e) => {
+    if (e.error === "aborted") return;
     const m = e.error === "not-allowed" || e.error === "service-not-allowed"
       ? "マイクが許可されていません。画面に出る確認で「許可」を押してください。"
       : e.error === "no-speech" ? "声が聞こえませんでした。もう一度押してください。"
       : "音声がうまく動きませんでした。下の入力欄のキーボードのマイクも使えます。";
-    setMic(false, m);
+    finishVoice(m);
   };
-  rec.onend = () => {
-    if (pending) { addFromText(pending); pending = ""; }
-    setMic(false, "終わりました。続けるときは、もう一度押してください。");
-  };
-  try { rec.start(); setMic(true, "どうぞ、話してください。"); }
-  catch (e) { setMic(false, "音声を始められませんでした。もう一度押してください。"); }
+  rec.onend = () => finishVoice();
+  try { rec.start(); setMic(true, "どうぞ、話してください。終わったら、もう一度タップします。"); }
+  catch (e) { rec = null; setMic(false, "音声を始められませんでした。もう一度押してください。"); }
 };
 
 $("typeForm").onsubmit = (e) => {
